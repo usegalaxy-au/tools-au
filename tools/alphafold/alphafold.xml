@@ -134,7 +134,8 @@
         --output_models=$advanced.limit_model_outputs
         #end if
 
-        $advanced.disable_amber_relax
+        --models_to_relax=$advanced.models_to_relax
+
         $advanced.exit_after_msa
         ## End Galaxy-specific options ----------------------------------------
 
@@ -237,15 +238,15 @@ $advanced.exit_after_msa
             </param>
 
             <param
-                name="disable_amber_relax"
-                type="boolean"
-                label="Disable Amber relaxation"
-                value="false"
-                optional="true"
-                truevalue="--disable_amber_relax"
-                falsevalue=""
-                help="Amber relaxation can be disabled to speed up processing time. Amber relaxation is used to refine predicted structures by removing stereochemical violations, resulting in more accurate prediction of side-chain geometry. Disabling this option with large proteins may lead to artefacts in the predicted structure. Disabling amber relax will result in the unrelaxed models being collected as PDB outputs."
-            />
+                name="models_to_relax"
+                type="select"
+                label="Models to relax"
+                help="Select which models undergo Amber relaxation, which refines predicted structures by removing stereochemical violations. Relaxing all models can be slow; with the multimer preset this includes every prediction (up to 50), not just the top five. Disabling relaxation reduces processing time but may lead to artefacts in the predicted structure. Models that are not relaxed will be collected as unrelaxed PDB outputs."
+            >
+                <option value="best" selected="true">Best model only</option>
+                <option value="all">All models</option>
+                <option value="none">None (disable relaxation)</option>
+            </param>
 
             <param
                 name="limit_model_outputs"
@@ -621,7 +622,7 @@ $advanced.exit_after_msa
     **AlphaFold configuration**
 
     | We have configured AlphaFold to run with the parameters suggested by default on `AlphaFold's GitHub <https://github.com/deepmind/alphafold>`_.
-    | This means that it runs with Amber relaxation enabled, with relaxed PDB models collected as output datasets (ranked\_*.pdb files). If there are additonal parameters that you would like to interact with, please `send a support request to Galaxy AU <https://site.usegalaxy.org.au/request/support>`_, or open an issue on `our GitHub <https://github.com/usegalaxy-au/tools-au>`_.
+    | By default, Amber relaxation is run on the top-ranked model only, so ranked\_0.pdb is relaxed and the remaining ranked\_*.pdb outputs are unrelaxed. You can relax all models, or disable relaxation, with "Models to relax" under "Advanced options". If there are additonal parameters that you would like to interact with, please `send a support request to Galaxy AU <https://site.usegalaxy.org.au/request/support>`_, or open an issue on `our GitHub <https://github.com/usegalaxy-au/tools-au>`_.
     |
     |
 
