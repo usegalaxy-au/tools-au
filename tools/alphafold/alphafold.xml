@@ -131,7 +131,7 @@
         ## Galaxy-specific options --------------------------------------------
         ## See https://github.com/neoformit/alphafold/tree/release_2.3.2_galaxy
         #if $advanced.limit_model_outputs:
-        --output_models=$limit_model_outputs
+        --output_models=$advanced.limit_model_outputs
         #end if
 
         $advanced.disable_amber_relax
