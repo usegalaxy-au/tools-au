@@ -606,6 +606,25 @@ $advanced.exit_after_msa
 
     **Advanced features**
 
+    *Models to relax*
+
+    | Amber relaxation refines a predicted structure by removing stereochemical violations, such as clashes between atoms. Use "Models to relax" under "Advanced options" to choose which models are relaxed:
+    |
+
+    - **Best model only** (default): only the top-ranked model (``ranked_0.pdb``) is relaxed. All other PDB outputs are unrelaxed.
+    - **All models**: every prediction is relaxed. This can be slow, especially with the ``multimer`` preset, where it includes predictions that are not collected as outputs (25 predictions are made by default).
+    - **None**: relaxation is skipped and all PDB outputs are unrelaxed. This reduces run time, or can help if a job fails during relaxation, but the structures may contain stereochemical violations.
+
+    | Relaxation is run after the models have been ranked, so this option does not affect ranking or confidence scores. The optional relax metrics output only includes models that were relaxed, so it will be empty (``{}``) if "None" is selected.
+    |
+
+    *Limit model outputs*
+
+    | AlphaFold has five models for each preset, and runs all of them by default. Use "Limit model outputs" under "Advanced options" to run fewer models and reduce run time. If you set this to N, only the first N models are run, and their predictions are then ranked by confidence. Please note that this does not select the best N of all five models: the remaining models are never run, and one of them might have produced a better prediction.
+    |
+    | With the ``multimer`` preset, each model makes several predictions, as set by "Multimer predictions per model". For example, a limit of 2 with 5 predictions per model will make 10 predictions, and the 2 highest-ranked will be collected as PDB outputs.
+    |
+
     *Reusing MSAs*
 
     | You can now re-use multiple sequence alignments (MSAs) from a previous AlphaFold run to speed up processing time. This is only useful if you wish to compute models for the same protein multiple times, for example in a one-to-many series of multimers. In these cases, the MSA for a given protein chain can be computed once and then re-used in subsequent jobs. To do this, you must begin by enabling the "Multiple sequence alignments (MSAs)" output in the "Optional outputs" section. This should result in a collection of ZIP archives being collected as an output.
