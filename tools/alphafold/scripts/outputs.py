@@ -315,11 +315,14 @@ def extract_pae_to_csv(ranking: ResultRanking, context: ExecutionContext):
 
 def rekey_relax_metrics(ranking: ResultRanking, context: ExecutionContext):
     """Replace keys in relax_metrics.json with 0-indexed rank."""
-    with open(context.relax_metrics) as f:
-        data = json.load(f)
-        for k in list(data.keys()):
-            rank = ranking.get_rank_for_model(k)
-            data[f'ranked_{rank}'] = data.pop(k)
+    data = {}
+    # AlphaFold does not write this file when --models_to_relax=none
+    if context.relax_metrics.exists():
+        with open(context.relax_metrics) as f:
+            data = json.load(f)
+    for k in list(data.keys()):
+        rank = ranking.get_rank_for_model(k)
+        data[f'ranked_{rank}'] = data.pop(k)
     new_path = context.settings.workdir / OUTPUTS['relax']
     with open(new_path, 'w') as f:
         json.dump(data, f)
