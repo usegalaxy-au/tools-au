@@ -253,7 +253,7 @@ $advanced.exit_after_msa
                 type="integer"
                 label="Limit model outputs"
                 value="5"
-                help="Limit the number of models to output. The top N models will be output, where N is the value entered here (default 5). Please note that the top-ranking model is not always the correct one, and it is usually recommended to inspect multiple models. Reducing the number of models will result in a slight reduction in run time."
+                help="Limit the number of models to run (default 5). Only the first N models are run, and their predictions are then ranked by confidence. Models that are not run might have produced a better prediction, so it is usually recommended to run all five and inspect multiple results. Reducing the number of models will reduce run time."
                 min="1"
                 max="5"
             />
