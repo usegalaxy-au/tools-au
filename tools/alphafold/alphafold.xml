@@ -62,7 +62,7 @@
 
 ## Read MSA input -------------------------------------------------------------
 
-#if $advanced.reuse_msa.selected and $advanced.reuse_msa.msas:
+#if $advanced.reuse_msa.selected == 'true' and $advanced.reuse_msa.msas:
     #for msa in $advanced.reuse_msa.msas:
         #if $model_preset.selection == 'multimer':
         && MSA_DIR=output/alphafold/msas/${msa.chain}/
@@ -124,7 +124,7 @@
         --pdb70_database_path \${ALPHAFOLD_DB:-/data}/@TOOL_MINOR_VERSION@/pdb70/pdb70
         #end if
 
-        #if $advanced.reuse_msa.selected and $advanced.reuse_msa.msas:
+        #if $advanced.reuse_msa.selected == 'true' and $advanced.reuse_msa.msas:
         --use_precomputed_msas
         #end if
 
@@ -272,11 +272,14 @@ $advanced.exit_after_msa
             <conditional name="reuse_msa">
                 <param
                     name="selected"
-                    type="boolean"
-                    checked="false"
+                    type="select"
                     label="Reuse MSAs"
                     help="Reuse the multiple sequence alignments (MSAs) from a previous AlphaFold run. This can be useful if you are modelling the same protein sequence(s) in numerous runs (as a different multimer complex, for example), as it eliminates redundant processing and speeds up the run time. MSA collection can be enabled below under &quot;Optional outputs&quot;."
-                />
+                >
+                    <option value="false" selected="true">No</option>
+                    <option value="true">Yes</option>
+                </param>
+                <when value="false"></when>
                 <when value="true">
                     <repeat name="msas" title="MSA archive(s)" help="The order of the MSAs provided here should match the order of your FASTA sequences. e.g. if you have an 'MSA-A' (collected from a previous job), and your first FASTA sequence matches the first sequence in the original job, then you should select that MSA and label it as chain 'A'. If the MSA matches the second sequence in your current FASTA file, you should label it as 'chain B', and so on.">
                         <param name="chain" type="select" label="Chain" help="Which chain in your query FASTA does this MSA correspond to? Note that the letter denotes the position in your FASTA input e.g. 'A' would be the first sequence.">
