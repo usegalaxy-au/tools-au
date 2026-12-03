@@ -1,8 +1,8 @@
 <macros>
     <!-- UPDATING: pull the latest container and check the version. Update both tokens. You MUST
     also update the model list. See README.md for more.  -->
-    <token name="@VERSION@">0.9.5+bd7fb217</token>
-    <token name="@CONTAINER_HASH@">268dcb4cd02093e75cdc58821f8b93719c4255ed</token>
+    <token name="@VERSION@">2.1.1+d66c17c</token>
+    <token name="@CONTAINER_HASH@">9809639e07a927bcc0f584dadd5e59674cf59f3f</token>
     <xml name="requirements">
         <requirements>
             <container type="docker">nanoporetech/dorado:sha@CONTAINER_HASH@</container>
@@ -43,6 +43,8 @@
         <option value="EXP-PBC096">EXP-PBC096</option>
         <option value="SQK-16S024">SQK-16S024</option>
         <option value="SQK-16S114-24">SQK-16S114-24</option>
+        <option value="SQK-DRB004-24">SQK-DRB004-24</option>
+        <option value="SQK-HTB114-96">SQK-HTB114-96</option>
         <option value="SQK-LWB001">SQK-LWB001</option>
         <option value="SQK-MAB114-24">SQK-MAB114-24</option>
         <option value="SQK-MLK111-96-XL">SQK-MLK111-96-XL</option>
@@ -70,6 +72,9 @@
         <option value="SQK-RPB114-24">SQK-RPB114-24</option>
         <option value="TWIST-16-UDI">TWIST-16-UDI</option>
         <option value="TWIST-96A-UDI">TWIST-96A-UDI</option>
+        <option value="TWIST-96B-UDI">TWIST-96B-UDI</option>
+        <option value="TWIST-96C-UDI">TWIST-96C-UDI</option>
+        <option value="TWIST-96D-UDI">TWIST-96D-UDI</option>
         <option value="VSK-PTC001">VSK-PTC001</option>
         <option value="VSK-VMK001">VSK-VMK001</option>
         <option value="VSK-VMK004">VSK-VMK004</option>
@@ -83,6 +88,8 @@
         <option value="SQK-CS9109">SQK-CS9109</option>
         <option value="SQK-DCS108">SQK-DCS108</option>
         <option value="SQK-DCS109">SQK-DCS109</option>
+        <option value="SQK-DRB004-24">SQK-DRB004-24</option>
+        <option value="SQK-HTB114-96">SQK-HTB114-96</option>
         <option value="SQK-LRK001">SQK-LRK001</option>
         <option value="SQK-LSK108">SQK-LSK108</option>
         <option value="SQK-LSK109-XL">SQK-LSK109-XL</option>
@@ -98,6 +105,7 @@
         <option value="SQK-LSK114" selected="true">SQK-LSK114</option>
         <option value="SQK-LWB001">SQK-LWB001</option>
         <option value="SQK-LWP001">SQK-LWP001</option>
+        <option value="SQK-MAB114-24">SQK-MAB114-24</option>
         <option value="SQK-MLK111-96-XL">SQK-MLK111-96-XL</option>
         <option value="SQK-MLK114-96-XL-260">SQK-MLK114-96-XL-260</option>
         <option value="SQK-MLK114-96-XL">SQK-MLK114-96-XL</option>
