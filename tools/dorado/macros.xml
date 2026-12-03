@@ -33,6 +33,15 @@
             </options>
         </param>
     </xml>
+    <xml name="polish_model_param">
+        <param name="model" type="select" label="Model">
+            <options from_data_table="dorado_models">
+                <!-- only allow polishing models that shipped in this container -->
+                <filter type="static_value" column="1" value="@CONTAINER_HASH@"/>
+                <filter type="regexp" column="2" value=".*polish.*"/>
+            </options>
+        </param>
+    </xml>
     <xml name="barcode_kits">
         <option value="EXP-NBD103">EXP-NBD103</option>
         <option value="EXP-NBD104">EXP-NBD104</option>

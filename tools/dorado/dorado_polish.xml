@@ -1,0 +1,256 @@
+<tool id="dorado_polish" name="Dorado polish" version="@VERSION@+galaxy0" python_template_version="3.5" profile="24.1">
+    <description>consensus polishing of draft assemblies</description>
+    <macros>
+        <import>macros.xml</import>
+    </macros>
+    <expand macro="xrefs"/>
+    <expand macro="requirements"/>
+    <command detect_errors="exit_code"><![CDATA[
+
+#if $draft.is_of_type('fastqsanger')
+    #set $draft_name = 'draft.fastq'
+#else
+    #set $draft_name = 'draft.fasta'
+#end if
+
+ln -s '$reads' reads.bam
+&& ln -s '$draft' '$draft_name'
+
+## dorado polish only accepts alignments made by dorado aligner
+&& dorado aligner
+--threads "\${GALAXY_SLOTS:-4}"
+'$draft_name'
+reads.bam
+| samtools sort -@ "\${GALAXY_SLOTS:-4}" -o aligned.bam -
+&& samtools index aligned.bam
+
+&& dorado polish
+--threads "\${GALAXY_SLOTS:-4}"
+--models-directory /models
+--output-dir output
+#if $model_choice.model_selector == 'override'
+    --model-override '${model_choice.model.fields.path}'
+#end if
+$bacteria
+$qualities
+$vcf
+#if $advanced.regions
+    --regions '${advanced.regions}'
+#end if
+#if str($advanced.min_mapq) != ''
+    --min-mapq $advanced.min_mapq
+#end if
+#if str($advanced.min_depth) != ''
+    --min-depth $advanced.min_depth
+#end if
+$advanced.no_fill_gaps
+aligned.bam
+'$draft_name'
+
+## with --qualities the consensus is written as FASTQ
+#if $qualities
+    && mv output/consensus.fastq output/consensus.fasta
+#end if
+
+    ]]></command>
+    <inputs>
+        <param name="reads" type="data" format="bam,unsorted.bam" label="Basecalled reads (BAM)" help="A BAM file produced by the Dorado basecaller tool. The reads are aligned to the draft assembly by this tool. See the Help section below."/>
+        <param name="draft" type="data" format="fasta,fastqsanger" label="Draft assembly" help="The assembly to polish, for example from Flye. The reads are aligned to it by this tool."/>
+        <conditional name="model_choice">
+            <param name="model_selector" type="select" label="Polishing model">
+                <option value="auto" selected="true">Auto-detect from the reads (recommended)</option>
+                <option value="override">Choose a model</option>
+            </param>
+            <when value="auto"/>
+            <when value="override">
+                <expand macro="polish_model_param"/>
+            </when>
+        </conditional>
+        <param argument="--bacteria" type="boolean" truevalue="--bacteria" falsevalue="" checked="false" label="Optimise for bacterial genomes and plasmids" help="Use the bacterial polishing model, which is trained to handle bacterial methylation. Ignored if a model is chosen above."/>
+        <param argument="--qualities" type="boolean" truevalue="--qualities" falsevalue="" checked="false" label="Output per-base quality scores" help="Write the polished assembly in FASTQ format, with a quality score for each base, instead of FASTA."/>
+        <param argument="--vcf" type="boolean" truevalue="--vcf" falsevalue="" checked="false" label="Output variant calls (VCF)" help="Also write a VCF file listing the differences between the draft and the polished assembly."/>
+        <section name="advanced" title="Advanced options" expanded="false">
+            <param argument="--regions" type="text" value="" optional="true" label="Regions" help="Polish only these regions of the draft: a comma-separated list of regions in the form contig:start-end (start is 1-based, end is inclusive). Leave empty to polish the whole assembly.">
+                <validator type="regex" message="Regions must be comma-separated, in the form contig or contig:start-end">^[A-Za-z0-9_.|\-]+(:[0-9]+-[0-9]+)?(,[A-Za-z0-9_.|\-]+(:[0-9]+-[0-9]+)?)*$</validator>
+            </param>
+            <param argument="--min-mapq" type="integer" min="0" optional="true" label="Minimum mapping quality" help="Ignore alignments below this mapping quality. Leave empty to use the model's default."/>
+            <param argument="--min-depth" type="integer" min="0" optional="true" label="Minimum depth" help="Sites with read depth lower than this value will not be polished. Leave empty for no minimum."/>
+            <param argument="--no-fill-gaps" type="boolean" truevalue="--no-fill-gaps" falsevalue="" checked="false" label="Do not fill gaps with the draft sequence" help="By default, regions with no read coverage are filled with the draft sequence. Select this to leave them out of the polished assembly."/>
+        </section>
+    </inputs>
+    <outputs>
+        <data name="consensus" format="fasta" label="${tool.name} on ${on_string}: polished assembly" from_work_dir="output/consensus.fasta">
+            <change_format>
+                <when input="qualities" value="--qualities" format="fastqsanger"/>
+            </change_format>
+        </data>
+        <data name="variants" format="vcf" label="${tool.name} on ${on_string}: variants" from_work_dir="output/variants.vcf">
+            <filter>vcf</filter>
+        </data>
+    </outputs>
+    <tests>
+        <!-- test 1: defaults, auto model selection -->
+        <test expect_num_outputs="1">
+            <param name="reads" value="polish_reads.bam" ftype="unsorted.bam"/>
+            <param name="draft" value="polish_draft.fasta" ftype="fasta"/>
+            <output name="consensus" ftype="fasta">
+                <assert_contents>
+                    <has_line line="&gt;draft"/>
+                    <has_n_lines n="2"/>
+                    <has_size size="744" delta="40"/>
+                </assert_contents>
+            </output>
+        </test>
+        <!-- test 2: qualities and VCF -->
+        <test expect_num_outputs="2">
+            <param name="reads" value="polish_reads.bam" ftype="unsorted.bam"/>
+            <param name="draft" value="polish_draft.fasta" ftype="fasta"/>
+            <param name="qualities" value="true"/>
+            <param name="vcf" value="true"/>
+            <output name="consensus" ftype="fastqsanger">
+                <assert_contents>
+                    <has_line line="@draft"/>
+                    <has_n_lines n="4"/>
+                </assert_contents>
+            </output>
+            <output name="variants" ftype="vcf">
+                <assert_contents>
+                    <has_line_matching expression="^##fileformat=VCF.*"/>
+                    <has_line_matching expression="^draft\t20\t.*"/>
+                </assert_contents>
+            </output>
+        </test>
+        <!-- test 3: bacterial model -->
+        <test expect_num_outputs="1">
+            <param name="reads" value="polish_reads.bam" ftype="unsorted.bam"/>
+            <param name="draft" value="polish_draft.fasta" ftype="fasta"/>
+            <param name="bacteria" value="true"/>
+            <output name="consensus" ftype="fasta">
+                <assert_contents>
+                    <has_line line="&gt;draft"/>
+                    <has_size size="745" delta="40"/>
+                </assert_contents>
+            </output>
+        </test>
+        <!-- test 4: model override and advanced options -->
+        <test expect_num_outputs="1">
+            <param name="reads" value="polish_reads.bam" ftype="unsorted.bam"/>
+            <param name="draft" value="polish_draft.fasta" ftype="fasta"/>
+            <conditional name="model_choice">
+                <param name="model_selector" value="override"/>
+                <param name="model" value="9809639e07a927bcc0f584dadd5e59674cf59f3f_dna_r10.4.1_e8.2_400bps_hac@v5.2.0_polish_rl_mv"/>
+            </conditional>
+            <section name="advanced">
+                <param name="regions" value="draft:1-400"/>
+                <param name="min_depth" value="1"/>
+            </section>
+            <output name="consensus" ftype="fasta">
+                <assert_contents>
+                    <has_text text="&gt;draft"/>
+                </assert_contents>
+            </output>
+        </test>
+        <!-- test 5: FASTQ draft -->
+        <test expect_num_outputs="1">
+            <param name="reads" value="polish_reads.bam" ftype="unsorted.bam"/>
+            <param name="draft" value="polish_draft.fastq" ftype="fastqsanger"/>
+            <output name="consensus" ftype="fasta">
+                <assert_contents>
+                    <has_line line="&gt;draft"/>
+                    <has_n_lines n="2"/>
+                    <has_size size="744" delta="40"/>
+                </assert_contents>
+            </output>
+        </test>
+        <!-- test 6: no gap filling; dorado renames the contig after the polished span -->
+        <test expect_num_outputs="1">
+            <param name="reads" value="polish_reads.bam" ftype="unsorted.bam"/>
+            <param name="draft" value="polish_draft.fasta" ftype="fasta"/>
+            <section name="advanced">
+                <param name="no_fill_gaps" value="true"/>
+            </section>
+            <output name="consensus" ftype="fasta">
+                <assert_contents>
+                    <has_line line="&gt;draft_0 0-731"/>
+                    <has_n_lines n="2"/>
+                </assert_contents>
+            </output>
+        </test>
+        <!-- test 7: no gap filling with a region: only the region is output -->
+        <test expect_num_outputs="1">
+            <param name="reads" value="polish_reads.bam" ftype="unsorted.bam"/>
+            <param name="draft" value="polish_draft.fasta" ftype="fasta"/>
+            <section name="advanced">
+                <param name="regions" value="draft:1-400"/>
+                <param name="no_fill_gaps" value="true"/>
+            </section>
+            <output name="consensus" ftype="fasta">
+                <assert_contents>
+                    <has_line line="&gt;draft_0 0-400"/>
+                    <has_size size="421" delta="30"/>
+                </assert_contents>
+            </output>
+        </test>
+        <!-- test 8: no alignment reaches MAPQ 255, so the draft comes back unpolished -->
+        <test expect_num_outputs="1">
+            <param name="reads" value="polish_reads.bam" ftype="unsorted.bam"/>
+            <param name="draft" value="polish_draft.fasta" ftype="fasta"/>
+            <section name="advanced">
+                <param name="min_mapq" value="255"/>
+            </section>
+            <output name="consensus" file="polish_draft.fasta" ftype="fasta" compare="diff"/>
+        </test>
+    </tests>
+    <help><![CDATA[
+Polish a draft genome assembly with Oxford Nanopore's open source
+`Dorado <https://github.com/nanoporetech/dorado/>`__ consensus tool.
+
+Dorado polish uses a deep learning model to correct errors in a draft
+assembly, using nanopore reads aligned to it. It writes the polished
+assembly, and can also write the corrections as variant calls (VCF).
+
+This tool first aligns the reads to the draft with ``dorado aligner``, then
+polishes. You do not need to align the reads yourself: Dorado polish only
+accepts alignments made by ``dorado aligner``, so BAM files aligned with
+other tools such as minimap2 cannot be used directly.
+
+Inputs
+------
+
+**Basecalled reads (BAM)**: the BAM file produced by the **Dorado**
+basecaller tool. The reads must come from the Dorado basecaller, because
+Dorado polish reads the basecalling model from the BAM header to choose a
+matching polishing model. Reads basecalled with R9.4.1 models are not
+supported.
+
+For the best results, enable **Write the move table to the output BAM** in
+the Dorado basecaller tool: with move tables, Dorado polish can use its most
+accurate models.
+
+**Draft assembly**: the assembly to polish, in FASTA (or FASTQ) format,
+for example from Flye assembling the same reads.
+
+Polishing model
+---------------
+
+By default the polishing model is chosen automatically from the basecalling
+model recorded in the BAM header, and from whether the reads carry move
+tables. Select **Optimise for bacterial genomes and plasmids** for bacterial
+assemblies. You can also choose a specific model, but a model that does not
+match the basecalling model may give worse results.
+
+Outputs
+-------
+
+- **Polished assembly**: FASTA, or FASTQ if **Output per-base quality
+  scores** is selected.
+- **Variants** (optional): a VCF of the differences between the draft and
+  the polished assembly.
+
+See the `Dorado polish documentation
+<https://software-docs.nanoporetech.com/dorado/latest/assembly/polish/>`__
+for more details.
+
+    ]]></help>
+    <expand macro="citation"/>
+</tool>
