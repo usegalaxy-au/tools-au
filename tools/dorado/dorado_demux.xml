@@ -1,4 +1,4 @@
-<tool id="dorado_demux" name="Dorado demultiplexer" version="@VERSION@+galaxy2" python_template_version="3.5" profile="24.1">
+<tool id="dorado_demux" name="Dorado demultiplexer" version="@VERSION@+galaxy0" python_template_version="3.5" profile="24.1">
     <description>for Oxford Nanopore (ONT) barcoded reads</description>
     <macros>
         <import>macros.xml</import>
@@ -31,6 +31,14 @@ mkdir -p output
 #end if
 reads
 
+## dorado writes one or more BAM files per barcode, nested as
+## output/<experiment>/<sample>/<run>/bam_pass/<barcode>/*.bam.
+## Combine them into one BAM per barcode, named after the barcode.
+&& mkdir flat
+&& for barcode in \$(find output -name '*.bam' -printf '%h\n' | xargs -n1 basename | sort -u); do
+    samtools cat -o "flat/\${barcode}.bam" \$(find output -path "*/\${barcode}/*.bam") || exit 1;
+done
+
     ]]></command>
     <inputs>
         <param name="reads" type="data" format="bam,fastqsanger,unsorted.bam" label="Basecalled reads (BAM)" help="A BAM file produced by the Dorado basecaller. Raw POD5 data is not accepted here — you must basecall it first with the Dorado basecalling tool on Galaxy. See the Help section below for full details."/>
@@ -60,17 +68,19 @@ reads
     </inputs>
     <outputs>
         <collection name="out_bam" type="list" label="Demultiplexed reads from ${on_string}">
-            <discover_datasets pattern="(?P&lt;name&gt;.+)\.bam" directory="output" format="unsorted.bam"/>
+            <discover_datasets pattern="(?P&lt;name&gt;.+)\.bam" directory="flat" format="unsorted.bam"/>
         </collection>
-        <data format="tsv" name="out_summary" label="${tool.name} summary for ${on_string}" from_work_dir="output/barcoding_summary.txt"/>
+        <data format="tsv" name="out_summary" label="${tool.name} summary for ${on_string}" from_work_dir="output/sequencing_summary.txt"/>
     </outputs>
     <tests>
         <test expect_num_outputs="2">
             <param name="reads" value="FAL00375_473bf0ed_0.ten_reads.bam"/>
-            <param name="classify_mode" value="classify"/>
-            <param name="kit_name" value="SQK-RBK114-96"/>
+            <conditional name="classify">
+                <param name="classify_mode" value="classify"/>
+                <param name="kit_name" value="SQK-RBK114-96"/>
+            </conditional>
             <output_collection name="out_bam" type="list">
-                <element name="473bf0edfc2f8f756173de35db5da9b6f6db4959_unclassified" ftype="unsorted.bam">
+                <element name="unclassified" ftype="unsorted.bam">
                     <assert_contents>
                         <has_size min="50000"/>
                     </assert_contents>
@@ -80,6 +90,188 @@ reads
                 <assert_contents>
                     <has_text text="filename"/>
                     <has_text text="00777c4b-cbd6-4a79-8647-bbe5f5f3f3bf"/>
+                </assert_contents>
+            </output>
+        </test>
+        <!-- test 2: R10 reads from two barcodes, basecalled without trimming -->
+        <test expect_num_outputs="2">
+            <param name="reads" value="SQK-RBK114_BC01_BC04_untrimmed.bam" ftype="unsorted.bam"/>
+            <conditional name="classify">
+                <param name="classify_mode" value="classify"/>
+                <param name="kit_name" value="SQK-RBK114-96"/>
+            </conditional>
+            <output_collection name="out_bam" type="list" count="3">
+                <element name="barcode01" ftype="unsorted.bam">
+                    <assert_contents>
+                        <has_size size="2927" delta="300"/>
+                    </assert_contents>
+                </element>
+                <element name="barcode04" ftype="unsorted.bam">
+                    <assert_contents>
+                        <has_size size="2118" delta="300"/>
+                    </assert_contents>
+                </element>
+                <element name="unclassified" ftype="unsorted.bam">
+                    <assert_contents>
+                        <has_size size="2924" delta="300"/>
+                    </assert_contents>
+                </element>
+            </output_collection>
+            <output name="out_summary" ftype="tsv">
+                <assert_contents>
+                    <has_line_matching expression="^.*\t1103e241-dd7f-43bc-ae19-9a3c6326ad83\t.*\tbarcode04\t.*$"/>
+                    <has_n_lines n="10"/>
+                </assert_contents>
+            </output>
+        </test>
+        <!-- test 3: use the barcodes assigned during basecalling -->
+        <test expect_num_outputs="2">
+            <param name="reads" value="SQK-RBK114_BC01_BC04_classified.bam" ftype="unsorted.bam"/>
+            <conditional name="classify">
+                <param name="classify_mode" value="no_classify"/>
+            </conditional>
+            <output_collection name="out_bam" type="list" count="3">
+                <element name="barcode01" ftype="unsorted.bam">
+                    <assert_contents>
+                        <has_size size="3058" delta="300"/>
+                    </assert_contents>
+                </element>
+                <element name="barcode04" ftype="unsorted.bam">
+                    <assert_contents>
+                        <has_size size="2244" delta="300"/>
+                    </assert_contents>
+                </element>
+                <element name="unclassified" ftype="unsorted.bam">
+                    <assert_contents>
+                        <has_size size="2713" delta="300"/>
+                    </assert_contents>
+                </element>
+            </output_collection>
+            <output name="out_summary" ftype="tsv">
+                <assert_contents>
+                    <has_n_lines n="10"/>
+                </assert_contents>
+            </output>
+        </test>
+        <!-- test 4: sample sheet aliases barcode01 to patient_a and filters out barcode04 -->
+        <test expect_num_outputs="2">
+            <param name="reads" value="SQK-RBK114_BC01_BC04_untrimmed.bam" ftype="unsorted.bam"/>
+            <conditional name="classify">
+                <param name="classify_mode" value="classify"/>
+                <param name="kit_name" value="SQK-RBK114-96"/>
+            </conditional>
+            <param name="sample_sheet" value="demux_sample_sheet.csv" ftype="csv"/>
+            <output_collection name="out_bam" type="list" count="2">
+                <element name="patient_a" ftype="unsorted.bam">
+                    <assert_contents>
+                        <has_size size="3664" delta="300"/>
+                    </assert_contents>
+                </element>
+                <element name="unclassified" ftype="unsorted.bam">
+                    <assert_contents>
+                        <has_size size="3730" delta="300"/>
+                    </assert_contents>
+                </element>
+            </output_collection>
+            <output name="out_summary" ftype="tsv">
+                <assert_contents>
+                    <has_text text="patient_a" n="4"/>
+                </assert_contents>
+            </output>
+        </test>
+        <!-- test 5: keep barcodes: outputs are larger than in test 2 -->
+        <test expect_num_outputs="2">
+            <param name="reads" value="SQK-RBK114_BC01_BC04_untrimmed.bam" ftype="unsorted.bam"/>
+            <conditional name="classify">
+                <param name="classify_mode" value="classify"/>
+                <param name="kit_name" value="SQK-RBK114-96"/>
+            </conditional>
+            <param name="no_trim" value="true"/>
+            <output_collection name="out_bam" type="list" count="3">
+                <element name="barcode01" ftype="unsorted.bam">
+                    <assert_contents>
+                        <has_size size="3418" delta="200"/>
+                    </assert_contents>
+                </element>
+                <element name="barcode04" ftype="unsorted.bam">
+                    <assert_contents>
+                        <has_size size="2595" delta="200"/>
+                    </assert_contents>
+                </element>
+                <element name="unclassified" ftype="unsorted.bam">
+                    <assert_contents>
+                        <has_size size="3014" delta="200"/>
+                    </assert_contents>
+                </element>
+            </output_collection>
+            <output name="out_summary" ftype="tsv">
+                <assert_contents>
+                    <has_n_lines n="10"/>
+                </assert_contents>
+            </output>
+        </test>
+        <!-- test 6: require barcodes at both ends. SQK-RBK114-96 is single-ended, so
+        this only checks that the option runs; the split matches test 2 -->
+        <test expect_num_outputs="2">
+            <param name="reads" value="SQK-RBK114_BC01_BC04_untrimmed.bam" ftype="unsorted.bam"/>
+            <conditional name="classify">
+                <param name="classify_mode" value="classify"/>
+                <param name="kit_name" value="SQK-RBK114-96"/>
+                <param name="barcode_both_ends" value="true"/>
+            </conditional>
+            <output_collection name="out_bam" type="list" count="3">
+                <element name="barcode01" ftype="unsorted.bam">
+                    <assert_contents>
+                        <has_size size="3029" delta="300"/>
+                    </assert_contents>
+                </element>
+                <element name="barcode04" ftype="unsorted.bam">
+                    <assert_contents>
+                        <has_size size="2221" delta="300"/>
+                    </assert_contents>
+                </element>
+                <element name="unclassified" ftype="unsorted.bam">
+                    <assert_contents>
+                        <has_size size="3023" delta="300"/>
+                    </assert_contents>
+                </element>
+            </output_collection>
+            <output name="out_summary" ftype="tsv">
+                <assert_contents>
+                    <has_n_lines n="10"/>
+                </assert_contents>
+            </output>
+        </test>
+        <!-- test 7: reads from two runs. dorado writes one unclassified BAM per run, which
+        the wrapper merges: 10 R9 reads (about 61 KB alone) plus 3 R10 reads -->
+        <test expect_num_outputs="2">
+            <param name="reads" value="demux_two_runs.bam" ftype="unsorted.bam"/>
+            <conditional name="classify">
+                <param name="classify_mode" value="classify"/>
+                <param name="kit_name" value="SQK-RBK114-96"/>
+            </conditional>
+            <output_collection name="out_bam" type="list" count="3">
+                <element name="barcode01" ftype="unsorted.bam">
+                    <assert_contents>
+                        <has_size size="3121" delta="300"/>
+                    </assert_contents>
+                </element>
+                <element name="barcode04" ftype="unsorted.bam">
+                    <assert_contents>
+                        <has_size size="2310" delta="300"/>
+                    </assert_contents>
+                </element>
+                <element name="unclassified" ftype="unsorted.bam">
+                    <assert_contents>
+                        <has_size size="63871" delta="1000"/>
+                    </assert_contents>
+                </element>
+            </output_collection>
+            <output name="out_summary" ftype="tsv">
+                <assert_contents>
+                    <has_n_lines n="20"/>
+                    <has_text text="00777c4b-cbd6-4a79-8647-bbe5f5f3f3bf"/>
+                    <has_text text="1103e241-dd7f-43bc-ae19-9a3c6326ad83"/>
                 </assert_contents>
             </output>
         </test>

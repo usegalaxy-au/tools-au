@@ -26,25 +26,35 @@ Because models can be added and removed, models are listed **per container** in
 the loc file.
 
 Here's some code to update the loc file with models from the container with hash
-`1c65eb070a9fc1d88710c4dc09b06541f96fdd28`.
+`9809639e07a927bcc0f584dadd5e59674cf59f3f`. It also sorts the list, since the loc
+file has no header.
 
 ```bash
-export DORADO_HASH="1c65eb070a9fc1d88710c4dc09b06541f96fdd28"
+export DORADO_HASH="9809639e07a927bcc0f584dadd5e59674cf59f3f"
 
-apptainer exec "docker://nanoporetech/dorado:sha${DORADO_HASH}" \
-    ls /models | \
-    awk -v hash="${DORADO_HASH}" '{print hash "_" $0 "\t" hash "\t" $0 "\t/models/" $0}' \
+docker run --rm "nanoporetech/dorado:sha${DORADO_HASH}" ls /models \
+    | awk -v hash="${DORADO_HASH}" '{print hash "_" $0 "\t" hash "\t" $0 "\t/models/" $0}' \
+    | sort -t$'\t' -k1,1V \
     > tool-data/dorado_models.loc.sample
 ```
 
-The loc file doesn't have a header, so you can keep it sorted.
+With apptainer instead of Docker, replace the first line with
+`apptainer exec "docker://nanoporetech/dorado:sha${DORADO_HASH}" ls /models`.
 
-```bash
-cp tool-data/dorado_models.loc.sample \
-    tool-data/dorado_models.loc.sample.old &&
-sort -t$'\t' -k1,1V tool-data/dorado_models.loc.sample.old \
-    > tool-data/dorado_models.loc.sample
-```
+Notes:
+
+- Dorado 1.0 dropped support for R9.4.1 flow cells. The 2.x containers ship no
+  R9.4.1 models, so test data must be R10.4.1.
+- The polish tool selects its models with a regex filter on `polish` in the
+  model name (`polish_model_param` in `macros.xml`). `dorado polish` must be run
+  with `--models-directory /models`, otherwise it downloads models from the
+  internet.
+- `dorado polish` only accepts BAM files aligned with `dorado aligner`, so the
+  polish wrapper runs the aligner itself.
+- In 2.1.1, `dorado correct` needs an NVIDIA GPU for its inference stage, and
+  crashes on CPU. Its tests need Docker GPU access (`--gpus all`): see
+  `test.md`. The wrapper always passes `--model-path` with a bundled HERRO
+  model, because otherwise Dorado downloads one from the internet.
 
 ## Kits and Barcodes
 
@@ -52,6 +62,17 @@ The list of acceptable kits and barcodes is not specified in the Dorado
 documentation.
 
 A list of all sequencing kits is in [`kits.cpp`](https://github.com/nanoporetech/dorado/blob/master/dorado/models/kits.cpp)
+
+Note that `dorado trim` does not validate `--sequencing-kit`: an unknown kit
+name is silently accepted. When updating the list, leave out `__UNKNOWN_KIT__`,
+and the upstream typo `SQK--260LSK114-XL-260` (present in v2.1.1).
+
+If GNU Awk isn't installed, this extracts the same list with `grep` (adjust the
+line range to the `kit::codes_map` block):
+
+```bash
+sed -n '92,186p' kits.cpp | grep -oP '\{KC::\w+,\s*\{"\K[^"]+' | sort -u
+```
 
 Parsed into XML with the following GNU Awk program:
 

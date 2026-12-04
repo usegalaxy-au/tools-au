@@ -1,28 +1,33 @@
-<tool id="dorado_error_correct" name="Dorado correct reads" version="@VERSION@+galaxy1" python_template_version="3.5" profile="24.1">
+<tool id="dorado_error_correct" name="Dorado correct reads" version="@VERSION@+galaxy0" python_template_version="3.5" profile="24.1">
     <description>improve the accuracy of nanopore sequencing reads</description>
     <macros>
         <import>macros.xml</import>
     </macros>
     <expand macro="xrefs"/>
     <expand macro="requirements"/>
+    <!-- Admin note: in Dorado 2.1.1 the correction (inference) stage needs an
+    NVIDIA GPU visible to the container, or the job aborts with "Found no NVIDIA
+    driver on your system". Output .paf only (to_paf) runs on CPU. -->
     <command detect_errors="exit_code"><![CDATA[
 
 ln -s '$input_file' ./reads.fastq &&
 
 dorado correct
 --threads "\${GALAXY_SLOTS}"
-#if $use_model.model_selector == "model_file":
-   --model-path '${use_model.model.fields.path}'
+## always use a bundled model: otherwise dorado downloads one from the internet
+--model-path '${model.fields.path}'
+#if str($batch_size) != ''
+    --batch-size $batch_size
 #end if
 
-#if $infer_type.infer_type_selector == "from_paf":
---from-paf '$infer_type.input_paf' 
+#if $infer_type.from_paf == 'yes':
+--from-paf '$infer_type.input_paf'
 #end if
 
 reads.fastq
 
 #if $to_paf:
-   $to_paf > overlaps.paf 
+   $to_paf > overlaps.paf
 #else:
    > corrected_reads.fasta
 #end if
@@ -30,27 +35,25 @@ reads.fastq
     ]]></command>
     <inputs>
         <param name="input_file" type="data" format="fastq" label="Raw fastq file" help="Fastq file for improvement"/>
-        <conditional name="use_model">
-            <param name="model_selector" type="select" label="Use model file for read correction">
-                <option value="" selected="true">None</option>
-                <option value="model_file">Use model file for read correction</option>
-            </param>
-            <when value="model_file">
-                <expand macro="model_param"/>
-            </when>
-            <when value=""/>
-        </conditional>
-        <param name="to_paf" type="boolean" truevalue="--to-paf" label="This option produces paf as output"/>
+        <param name="model" type="select" label="Correction model">
+            <options from_data_table="dorado_models">
+                <!-- only allow HERRO models that shipped in this container -->
+                <filter type="static_value" column="1" value="@CONTAINER_HASH@"/>
+                <filter type="regexp" column="2" value="^herro.*"/>
+            </options>
+        </param>
+        <param name="to_paf" type="boolean" truevalue="--to-paf" label="Output .paf file" help="Output the read overlaps as a .paf file instead of corrected reads. The .paf file can be used in a later run with the option below."/>
         <conditional name="infer_type">
-            <param name="infer_type_selector" type="select" label="Use paf file for mapping and inference">
-                <option value="" selected="true">None</option>
-                <option value="from_paf">from paf</option>
+            <param name="from_paf" type="select" label="Correct reads using an existing .paf file" help="Use read overlaps from an earlier run of this tool (with Output .paf file selected) instead of computing them again.">
+                <option value="yes">Yes - provide a .paf file</option>
+                <option value="no" selected="true">No</option>
             </param>
-            <when value="from_paf">
-                <param name="input_paf" type="data" format="paf" label="Input paf file"/>
+            <when value="yes">
+                <param name="input_paf" type="data" format="paf" label="Read overlaps (.paf)" help="Must come from the same reads as the input above. Gzipped .paf files are not supported."/>
             </when>
-            <when value=""/>
+            <when value="no"/>
         </conditional>
+        <param argument="--batch-size" type="integer" min="1" optional="true" label="Batch size for inference" help="Leave empty to let Dorado choose. If the job fails with 'Insufficient memory to run inference', run it again with a small value, for example 4."/>
     </inputs>
     <outputs>
         <data name="out_fasta" format="fasta" label="Corrected reads from ${on_string} correct by ${tool.name} with model" from_work_dir="corrected_reads.fasta">
@@ -61,57 +64,86 @@ reads.fastq
         </data>
     </outputs>
     <tests>
-        <!-- test 1 -->
+        <!-- Tests 1 and 3 run HERRO inference, which needs an NVIDIA GPU visible to
+        Docker: see test.md for the planemo command. -->
+        <!-- test 1: full correction. Read order varies between GPU runs, so check headers rather than diff -->
         <test expect_num_outputs="1">
             <param name="input_file" value="reads.fq.gz" ftype="fastq.gz"/>
-            <param name="model_selector" value="model_file"/>
-            <param name="model" value="herro-v1"/>
-            <output name="out_fasta" file="corrected_reads.fasta" ftype="fasta" compare="diff" lines_diff="50">
+            <param name="model" value="herro-v1.1"/>
+            <param name="batch_size" value="4"/>
+            <output name="out_fasta" ftype="fasta">
                 <assert_contents>
+                    <has_line line="&gt;3855985e-bb9b-4df4-9825-cc08f373342b"/>
+                    <has_line line="&gt;3c88104d-7964-43dc-ac47-c22b12cdc994"/>
+                    <has_line line="&gt;73d5eb75-700e-42a0-9a5d-f9952bd7d829"/>
+                    <has_line line="&gt;b93514e5-c61b-48d8-b730-f6c97d169ff7"/>
+                    <has_line line="&gt;df814002-1961-4262-aaf5-e8f2760aa77a"/>
+                    <has_line line="&gt;e3066d3e-2bdf-4803-89b9-0f077ac7ff7f"/>
                     <has_size size="361982" delta="100"/>
                     <has_n_lines n="12"/>
                 </assert_contents>
             </output>
         </test>
-        <!-- test 2 -->
+        <!-- test 2: overlaps only (CPU) -->
         <test expect_num_outputs="1">
             <param name="input_file" value="reads.fq.gz" ftype="fastq.gz"/>
             <param name="to_paf" value="true"/>
-            <output name="out_paf" file="overlaps.paf" ftype="paf" compare="diff" lines_diff="50">
+            <output name="out_paf" file="overlaps.paf" ftype="paf" compare="diff" lines_diff="4">
                 <assert_contents>
-                    <has_size size="254" delta="10"/>
+                    <has_n_lines n="30"/>
+                    <has_size size="142878" delta="1000"/>
                 </assert_contents>
             </output>
         </test>
-        <!-- test 3 -->
+        <!-- test 3: correction from precomputed overlaps -->
         <test expect_num_outputs="1">
             <param name="input_file" value="reads.fq.gz" ftype="fastq.gz"/>
+            <param name="batch_size" value="4"/>
             <conditional name="infer_type">
-                <param name="infer_type_selector" value="from_paf"/>
+                <param name="from_paf" value="yes"/>
                 <param name="input_paf" value="overlaps.paf"/>
             </conditional>
-            <output name="out_fasta" file="corrected_reads_paf.fasta" ftype="fasta" compare="diff" lines_diff="5">
+            <output name="out_fasta" ftype="fasta">
                 <assert_contents>
-                    <has_size size="273" delta="100"/>
+                    <has_line line="&gt;3855985e-bb9b-4df4-9825-cc08f373342b"/>
+                    <has_line line="&gt;3c88104d-7964-43dc-ac47-c22b12cdc994"/>
+                    <has_line line="&gt;73d5eb75-700e-42a0-9a5d-f9952bd7d829"/>
+                    <has_line line="&gt;b93514e5-c61b-48d8-b730-f6c97d169ff7"/>
+                    <has_line line="&gt;df814002-1961-4262-aaf5-e8f2760aa77a"/>
+                    <has_line line="&gt;e3066d3e-2bdf-4803-89b9-0f077ac7ff7f"/>
+                    <has_size size="361982" delta="100"/>
+                    <has_n_lines n="12"/>
                 </assert_contents>
             </output>
         </test>
     </tests>
     <help><![CDATA[
-Dorado supports single-read error correction with the integration of the HERRO algorithm. 
-HERRO uses all-vs-all alignment followed by haplotype-aware correction using 
-a deep learning model to achieve higher single-read accuracies. 
-The corrected reads are primarily useful for generating de novo assemblies of diploid organisms
-using Oxford Nanopore’s open source
-`Dorado <https://github.com/nanoporetech/dorado/>`__ basecaller.
+Correct errors in Oxford Nanopore reads with the HERRO algorithm, using
+Oxford Nanopore's open source `Dorado <https://github.com/nanoporetech/dorado/>`__.
 
-Dorado correct only supports FASTQ(.gz) as the input and generates a FASTA file as output. 
-The input can be uncompressed or compressed with bgz. 
+HERRO aligns all the reads against each other, then uses a deep learning
+model to correct each read in a haplotype-aware way. The corrected reads are
+mainly useful for de novo assembly, particularly of diploid organisms.
 
-Dorado Correct now also provides a feature to run mapping (CPU-only stage) and inference (GPU-intensive stage) individually. 
-This enables separation of the CPU and GPU heavy stages into individual steps which can even be run on different nodes with appropriate compute characteristics.
-Gzipped PAF is currently not supported for the --from-paf option.
+Input and output
+----------------
 
+The input is a FASTQ file, uncompressed or gzip-compressed. The output
+is the corrected reads in FASTA format.
+
+Reusing read overlaps
+---------------------
+
+Correction happens in two stages: finding overlaps between the reads, then
+correcting them. You can run the stages separately:
+
+1. Run this tool with **Output .paf file** selected. Instead of corrected
+   reads, you get the read overlaps as a .paf file.
+2. Run this tool again on the same reads, with **Correct reads using an
+   existing .paf file** set to **Yes**, and provide that .paf file. The
+   overlap stage is skipped.
+
+Gzipped .paf files are not supported.
 
     ]]></help>
     <expand macro="citation"/>

@@ -1,4 +1,4 @@
-<tool id="dorado_trimming" name="Dorado adapter and primer trimming" version="@VERSION@+galaxy1" python_template_version="3.5" profile="24.1">
+<tool id="dorado_trimming" name="Dorado adapter and primer trimming" version="@VERSION@+galaxy0" python_template_version="3.5" profile="24.1">
     <description>for Oxford Nanopore (ONT) DNA reads</description>
     <macros>
         <import>macros.xml</import>
@@ -9,6 +9,11 @@
 
 ln -s '$reads' ./reads
 
+## dorado only accepts a custom primer file whose name ends in .fasta
+#if $trim_primers.no_trim_primers == 'trim' and $trim_primers.primer_sequences
+    && ln -s '${trim_primers.primer_sequences}' ./primers.fasta
+#end if
+
 &&
 
 dorado trim
@@ -18,7 +23,7 @@ dorado trim
 #if $trim_primers.no_trim_primers == 'dont_trim'
     --no-trim-primers
 #else if $trim_primers.primer_sequences
-    --primer-sequences '${trim_primers.primer_sequences}'
+    --primer-sequences primers.fasta
 #end if
 reads
 > trimmed.bam
@@ -69,7 +74,9 @@ trimmed.bam
         <test expect_num_outputs="2">
             <param name="reads" value="FAL00375_473bf0ed_0.ten_reads.bam"/>
             <param name="sequencing_kit" value="SQK-LSK109"/>
-            <param name="no_trim_primers" value="dont_trim"/>
+            <conditional name="trim_primers">
+                <param name="no_trim_primers" value="dont_trim"/>
+            </conditional>
             <output name="out_bam" ftype="unsorted.bam">
                 <assert_contents>
                     <has_size size="60628" delta="6000"/>
@@ -84,7 +91,10 @@ trimmed.bam
         <test expect_num_outputs="2">
             <param name="reads" value="lsk109_single_read.fastqsanger.gz" ftype="fastqsanger.gz"/>
             <param name="sequencing_kit" value="SQK-LSK109"/>
-            <param name="primer_sequences" value="custom_primers.fasta.gz" ftype="fasta.gz"/>
+            <conditional name="trim_primers">
+                <param name="no_trim_primers" value="trim"/>
+                <param name="primer_sequences" value="custom_primers.fasta" ftype="fasta"/>
+            </conditional>
             <output name="out_bam" ftype="unsorted.bam">
                 <assert_contents>
                     <has_size size="798" delta="100"/>
@@ -129,9 +139,18 @@ to search by adding a FASTA file of primer sequences in the **Custom primer
 sequences** option. Note that if you use this option the normal primer
 sequences built-in to the dorado software will not be searched for.
 
-Oxford Nanopore uses a non-standard FASTA format for this file. The format is
-specified `here
-<https://github.com/nanoporetech/dorado/blob/release-v0.9/documentation/CustomPrimers.md#custom-adapterprimer-file-format>`__.
+Oxford Nanopore uses a non-standard FASTA format for this file. Each record
+name must end in ``_front`` or ``_rear``, followed by two tab-separated tags:
+``et:Z:`` (``adapter`` or ``primer``) and ``sk:Z:`` (``any``, or a
+comma-separated list of sequencing kits). For example::
+
+    >LSK109_front	et:Z:adapter	sk:Z:SQK-PSK004,SQK-LSK109
+    AATGTACTTCGTTCAGTTACGTATTGCT
+
+The file must be uncompressed. Files in the older format used by earlier
+versions of this tool (``type=adapter kits=...``) are no longer accepted. The
+format is specified in full `here
+<https://software-docs.nanoporetech.com/dorado/latest/barcoding/custom_primers/#custom-adapterprimer-file-format>`__.
 
 
 RNA adapter trimming
