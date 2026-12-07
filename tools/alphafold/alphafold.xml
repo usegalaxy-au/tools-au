@@ -3,7 +3,7 @@
     <macros>
       <token name="@TOOL_VERSION@">2.3.2</token>
       <token name="@TOOL_MINOR_VERSION@">2.3</token>
-      <token name="@VERSION_SUFFIX@">4</token>
+      <token name="@VERSION_SUFFIX@">5</token>
       <import>macro_output.xml</import>
       <import>macro_test_output.xml</import>
     </macros>
@@ -62,7 +62,7 @@
 
 ## Read MSA input -------------------------------------------------------------
 
-#if $advanced.reuse_msa.selected and $advanced.reuse_msa.msas:
+#if $advanced.reuse_msa.selected == 'true' and $advanced.reuse_msa.msas:
     #for msa in $advanced.reuse_msa.msas:
         #if $model_preset.selection == 'multimer':
         && MSA_DIR=output/alphafold/msas/${msa.chain}/
@@ -124,17 +124,18 @@
         --pdb70_database_path \${ALPHAFOLD_DB:-/data}/@TOOL_MINOR_VERSION@/pdb70/pdb70
         #end if
 
-        #if $advanced.reuse_msa.selected and $advanced.reuse_msa.msas:
+        #if $advanced.reuse_msa.selected == 'true' and $advanced.reuse_msa.msas:
         --use_precomputed_msas
         #end if
 
         ## Galaxy-specific options --------------------------------------------
         ## See https://github.com/neoformit/alphafold/tree/release_2.3.2_galaxy
         #if $advanced.limit_model_outputs:
-        --output_models=$limit_model_outputs
+        --output_models=$advanced.limit_model_outputs
         #end if
 
-        $advanced.disable_amber_relax
+        --models_to_relax=$advanced.models_to_relax
+
         $advanced.exit_after_msa
         ## End Galaxy-specific options ----------------------------------------
 
@@ -237,22 +238,22 @@ $advanced.exit_after_msa
             </param>
 
             <param
-                name="disable_amber_relax"
-                type="boolean"
-                label="Disable Amber relaxation"
-                value="false"
-                optional="true"
-                truevalue="--disable_amber_relax"
-                falsevalue=""
-                help="Amber relaxation can be disabled to speed up processing time. Amber relaxation is used to refine predicted structures by removing stereochemical violations, resulting in more accurate prediction of side-chain geometry. Disabling this option with large proteins may lead to artefacts in the predicted structure. Disabling amber relax will result in the unrelaxed models being collected as PDB outputs."
-            />
+                name="models_to_relax"
+                type="select"
+                label="Models to relax"
+                help="Select which models undergo Amber relaxation, which refines predicted structures by removing stereochemical violations. Relaxing all models can be slow; with the multimer preset this includes every prediction (up to 50), not just the top five. Disabling relaxation reduces processing time but may lead to artefacts in the predicted structure. Models that are not relaxed will be collected as unrelaxed PDB outputs."
+            >
+                <option value="best" selected="true">Best model only</option>
+                <option value="all">All models</option>
+                <option value="none">None (disable relaxation)</option>
+            </param>
 
             <param
                 name="limit_model_outputs"
                 type="integer"
                 label="Limit model outputs"
                 value="5"
-                help="Limit the number of models to output. The top N models will be output, where N is the value entered here (default 5). Please note that the top-ranking model is not always the correct one, and it is usually recommended to inspect multiple models. Reducing the number of models will result in a slight reduction in run time."
+                help="Limit the number of models to run (default 5). Only the first N models are run, and their predictions are then ranked by confidence. Models that are not run might have produced a better prediction, so it is usually recommended to run all five and inspect multiple results. Reducing the number of models will reduce run time."
                 min="1"
                 max="5"
             />
@@ -271,11 +272,14 @@ $advanced.exit_after_msa
             <conditional name="reuse_msa">
                 <param
                     name="selected"
-                    type="boolean"
-                    checked="false"
+                    type="select"
                     label="Reuse MSAs"
                     help="Reuse the multiple sequence alignments (MSAs) from a previous AlphaFold run. This can be useful if you are modelling the same protein sequence(s) in numerous runs (as a different multimer complex, for example), as it eliminates redundant processing and speeds up the run time. MSA collection can be enabled below under &quot;Optional outputs&quot;."
-                />
+                >
+                    <option value="false" selected="true">No</option>
+                    <option value="true">Yes</option>
+                </param>
+                <when value="false"></when>
                 <when value="true">
                     <repeat name="msas" title="MSA archive(s)" help="The order of the MSAs provided here should match the order of your FASTA sequences. e.g. if you have an 'MSA-A' (collected from a previous job), and your first FASTA sequence matches the first sequence in the original job, then you should select that MSA and label it as chain 'A'. If the MSA matches the second sequence in your current FASTA file, you should label it as 'chain B', and so on.">
                         <param name="chain" type="select" label="Chain" help="Which chain in your query FASTA does this MSA correspond to? Note that the letter denotes the position in your FASTA input e.g. 'A' would be the first sequence.">
@@ -605,6 +609,25 @@ $advanced.exit_after_msa
 
     **Advanced features**
 
+    *Models to relax*
+
+    | Amber relaxation refines a predicted structure by removing stereochemical violations, such as clashes between atoms. Use "Models to relax" under "Advanced options" to choose which models are relaxed:
+    |
+
+    - **Best model only** (default): only the top-ranked model (``ranked_0.pdb``) is relaxed. All other PDB outputs are unrelaxed.
+    - **All models**: every prediction is relaxed. This can be slow, especially with the ``multimer`` preset, where it includes predictions that are not collected as outputs (25 predictions are made by default).
+    - **None**: relaxation is skipped and all PDB outputs are unrelaxed. This reduces run time, or can help if a job fails during relaxation, but the structures may contain stereochemical violations.
+
+    | Relaxation is run after the models have been ranked, so this option does not affect ranking or confidence scores. The optional relax metrics output only includes models that were relaxed, so it will be empty (``{}``) if "None" is selected.
+    |
+
+    *Limit model outputs*
+
+    | AlphaFold has five models for each preset, and runs all of them by default. Use "Limit model outputs" under "Advanced options" to run fewer models and reduce run time. If you set this to N, only the first N models are run, and their predictions are then ranked by confidence. Please note that this does not select the best N of all five models: the remaining models are never run, and one of them might have produced a better prediction.
+    |
+    | With the ``multimer`` preset, each model makes several predictions, as set by "Multimer predictions per model". For example, a limit of 2 with 5 predictions per model will make 10 predictions, and the 2 highest-ranked will be collected as PDB outputs.
+    |
+
     *Reusing MSAs*
 
     | You can now re-use multiple sequence alignments (MSAs) from a previous AlphaFold run to speed up processing time. This is only useful if you wish to compute models for the same protein multiple times, for example in a one-to-many series of multimers. In these cases, the MSA for a given protein chain can be computed once and then re-used in subsequent jobs. To do this, you must begin by enabling the "Multiple sequence alignments (MSAs)" output in the "Optional outputs" section. This should result in a collection of ZIP archives being collected as an output.
@@ -621,7 +644,7 @@ $advanced.exit_after_msa
     **AlphaFold configuration**
 
     | We have configured AlphaFold to run with the parameters suggested by default on `AlphaFold's GitHub <https://github.com/deepmind/alphafold>`_.
-    | This means that it runs with Amber relaxation enabled, with relaxed PDB models collected as output datasets (ranked\_*.pdb files). If there are additonal parameters that you would like to interact with, please `send a support request to Galaxy AU <https://site.usegalaxy.org.au/request/support>`_, or open an issue on `our GitHub <https://github.com/usegalaxy-au/tools-au>`_.
+    | By default, Amber relaxation is run on the top-ranked model only, so ranked\_0.pdb is relaxed and the remaining ranked\_*.pdb outputs are unrelaxed. You can relax all models, or disable relaxation, with "Models to relax" under "Advanced options". If there are additonal parameters that you would like to interact with, please `send a support request to Galaxy AU <https://site.usegalaxy.org.au/request/support>`_, or open an issue on `our GitHub <https://github.com/usegalaxy-au/tools-au>`_.
     |
     |
 
@@ -652,7 +675,7 @@ $advanced.exit_after_msa
 
     ]]></help>
     <citations>
-        <citation type="doi">https://doi.org/10.1038/s41586-021-03819-2</citation>
-        <citation type="doi">https://doi.org/10.1101/2021.10.04.463034</citation>
+        <citation type="doi">10.1038/s41586-021-03819-2</citation>
+        <citation type="doi">10.1101/2021.10.04.463034</citation>
     </citations>
 </tool>
