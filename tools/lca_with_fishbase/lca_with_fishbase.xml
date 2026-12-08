@@ -1,8 +1,8 @@
 <tool id="lca_with_fishbase" name="LCA with FishBase" version="@TOOL_VERSION@+galaxy@VERSION_SUFFIX@" profile="23.0" license="MIT">
     <description>assign taxonomy to eDNA sequences from BLAST hits</description>
     <macros>
-        <token name="@TOOL_VERSION@">1.3.4</token>
-        <token name="@VERSION_SUFFIX@">1</token>
+        <token name="@TOOL_VERSION@">1.4.1</token>
+        <token name="@VERSION_SUFFIX@">0</token>
     </macros>
     <requirements>
         <requirement type="package" version="2.2.3">pandas</requirement>
@@ -42,7 +42,7 @@ sed 's/"//g' taxaFinal.tsv > taxa_final.tsv
     <inputs>
         <param name="blast_results" type="data" format="tabular" label="BLAST table" help="BLAST tabular output with the 22 columns qseqid sseqid staxids sscinames scomnames sskingdoms pident length qlen slen mismatch gapopen gaps qstart qend sstart send stitle evalue bitscore qcovs qcovhsp, in this order"/>
         <param name="asv_table" type="data" format="tabular" label="ASV table with sequences" help="Read counts per sample. First column: the sequence name as in the BLAST table (ASV); last column: the sequence (ASV_sequence); a header line"/>
-        <param name="taxonomy" type="select" label="NCBI taxonomy" help="A copy of the NCBI taxonomy (nodes.dmp and names.dmp) installed on this Galaxy. Use a copy from March 2025 or later: the script reads the rank 'domain', which NCBI introduced then; with an older copy every domain is 'Unknown'">
+        <param name="taxonomy" type="select" label="NCBI taxonomy" help="A copy of the NCBI taxonomy (nodes.dmp and names.dmp) installed on this Galaxy. Use a copy from March 2025 or later: the script reads the rank 'domain', which NCBI introduced then; with an older copy each domain that comes from the NCBI taxonomy is 'Unknown'">
             <options from_data_table="ncbi_taxonomy">
                 <filter type="sort_by" column="0" reverse_sort_order="true"/>
                 <validator type="no_options" message="No NCBI taxonomy is installed on this Galaxy. Ask the administrator to run the NCBI taxonomy data manager"/>
@@ -103,12 +103,12 @@ sed 's/"//g' taxaFinal.tsv > taxa_final.tsv
     <help><![CDATA[
 **What it does**
 
-Assigns a taxonomic name to each sequence (ASV, ZOTU or OTU) from its BLAST hits, by the lowest common ancestor (LCA) method of the OceanOmics amplicon pipeline (Minderoo Foundation OceanOmics Centre). It is the script *calculateLCAWithFishbase_Claude_FAIReCompatible.py* of the pipeline, release 1.3.4, unchanged except one comment line that the style check needs.
+Assigns a taxonomic name to each sequence (ASV, ZOTU or OTU) from its BLAST hits, by the lowest common ancestor (LCA) method of the OceanOmics amplicon pipeline (Minderoo Foundation OceanOmics Centre). It is the script *calculateLCAWithFishbase_Claude_FAIReCompatible.py* of the pipeline, release 1.4.1, unchanged except one comment line that the style check needs.
 
 For each sequence:
 
 1. BLAST hits below the minimum identity or the minimum query coverage are removed.
-2. Each remaining hit gets a lineage (domain to species). A hit with an NCBI taxonomy ID gets its lineage from the NCBI taxonomy; for a fish, the genus and family come from FishBase when the genus is there, then from WoRMS. A hit without a taxonomy ID (N/A or 0) is named from FishBase or WoRMS by the genus name in the hit title. A hit with no lineage is skipped.
+2. Each remaining hit gets a lineage (domain to species). For an animal, or a hit without an NCBI taxonomy ID (N/A or 0), the script looks in the BLAST line for a FishBase genus name or synonym, then for a WoRMS genus name. Other hits, and hits that are not in FishBase or WoRMS, get the lineage of their NCBI taxonomy ID. A hit with no lineage is skipped. For a FishBase hit, the domain and phylum come from the FishBase class: Eukaryota and Chordata for Teleostei (written as Actinopteri), Actinopteri and Elasmobranchii, and no name for the other classes (for example Holocephali). If no hit has a name at a rank, that rank is "no_hits".
 3. One hit per taxonomy ID is kept. The hits are ranked by bit score (default) or by percent identity.
 4. At each rank, from domain to species, the hits within the identity window of the top hit are compared. If they agree, the name is assigned; if they do not, the rank is "dropped".
 
@@ -138,9 +138,19 @@ The OceanOmics pipeline (ocom profile) runs the script with minimum identity 90,
 @misc{oceanomics_amplicon_nf,
   author = {Bennett, Adam and Mousavi, Mahsa and Rauschert, Sebastian and Bayer, Philipp and Pearce, Jessica},
   title = {OceanOmics-amplicon-nf: a Nextflow pipeline for eDNA amplicon data},
-  note = {GitHub repository, release 1.3.4},
+  note = {GitHub repository, release 1.4.1},
   url = {https://github.com/Minderoo-OceanOmics-Centre-UWA/OceanOmics-amplicon-nf}
 }
         </citation>
+        <citation type="doi">10.1093/database/baaa062</citation>
+        <citation type="bibtex">
+@misc{fishbase,
+  editor = {Froese, Rainer and Pauly, Daniel},
+  title = {FishBase},
+  note = {World Wide Web electronic publication},
+  url = {https://www.fishbase.org}
+}
+        </citation>
+        <citation type="doi">10.14284/170</citation>
     </citations>
 </tool>
