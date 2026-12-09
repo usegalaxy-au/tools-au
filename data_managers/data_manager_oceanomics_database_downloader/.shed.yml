@@ -1,0 +1,10 @@
+name: data_manager_oceanomics_database_downloader
+owner: galaxy-australia
+description: Data Manager for downloading Oceanomics database
+homepage_url: https://edna.minderoo.org/
+long_description: |
+  Minderoo Foundation OceanOmics aims to establish environmental DNA (eDNA) as a tool to measure, understand, and protect oceans. OceanOmics   mainly generates two types of data eDNA sequencing data (metabarcoding, metagenomics), and genome assembly data (marine vertebrates).
+remote_repository_url: https://github.com/usegalaxy-au/tools-au/tree/master/data_managers/data_manager_oceanomics_database_downloader
+type: unrestricted
+categories:
+- Data Managers
