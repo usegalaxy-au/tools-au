@@ -3,7 +3,7 @@ auto_tool_repositories:
   name_template: "{{ tool_id }}"
   description_template: "{{ tool_name }} from the FGENESH suite"
 categories:
-  - Genome Annotation
+  - Genome annotation
 description: FGENESH is a eukaryotic gene prediction tool that identifies genes, exons, and splice sites in genomic DNA using species-specific scoring matrices.
 exclude:
   - tool_test_output.html
