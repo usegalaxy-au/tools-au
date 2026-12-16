@@ -31,7 +31,7 @@
 			<option value="resn3">resn3</option>
 		</param>
 	   	<when value="gff">
-            		<param name="input_gff_collection" format="gff3" type="data_collection" collection_type="list" label="GFF3 file collection"/>
+            		<param name="input_gff_collection" format="gff,gff3" type="data_collection" collection_type="list" label="GFF3 file collection"/>
 		</when>
 		<when value="resn3">
 			<param name="input_resn3_collection" format="txt" type="data_collection" collection_type="list" label="RESN3 file collection"/>
