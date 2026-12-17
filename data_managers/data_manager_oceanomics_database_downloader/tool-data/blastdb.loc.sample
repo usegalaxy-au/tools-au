@@ -1,0 +1,6 @@
+#This is a sample file distributed with Galaxy that enables tools
+#to use a directory of BLAST+ nucleotide databases.
+#
+#<value>	<name>	<path>
+#oceanomics_edna_v1.0.1	OceanOmics curated eDNA v1.0.1	/mnt/custom-indices/blastdb/minderoo_oceanomics_eDNA/v1.0.1/v1.0.1.fasta
+

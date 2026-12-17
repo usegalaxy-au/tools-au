@@ -1,0 +1,60 @@
+<?xml version="1.0"?>
+<tool id="data_manager_oceanomics_blastdb" name="Minderoo OceanOmics eDNA Blast DB" tool_type="manage_data" version="0.3.0" profile="23.0">
+    <description>reference data downloader</description>
+    <requirements>
+        <requirement type="package" version="2.43.2">awscli</requirement>
+        <requirement type="package" version="3.11">python</requirement>
+    </requirements>
+    <command detect_errors="exit_code"><![CDATA[
+        python '$__tool_directory__/data_manager_build_oceanomics_blastdb.py'
+            --filename '${out_file}'
+            --tool_data_table_name 'blastdb'
+    ]]></command>
+    <inputs>
+        <param name="database" type="select" label="Database version" help="Versioned directory under s3://minderoo-oceanomics/Databases/eDNA/">
+            <option value="v1.0.1" selected="true">v1.0.1</option>
+            <!-- add new releases here, e.g. <option value="v1.1.0">v1.1.0</option> -->
+        </param>
+    </inputs>
+    <outputs>
+        <data name="out_file" format="data_manager_json" />
+    </outputs>
+    <tests>
+        <test expect_num_outputs="1">
+            <param name="database" value="v1.0.1" />
+            <output name="out_file">
+                <assert_contents>
+                    <has_text text="oceanomics_edna_v1.0.1" />
+                    <has_text text='"path": "v1.0.1"' />
+                    <has_text text='"db_prefix": "v1.0.1.fasta"' />
+                    <has_text text='"name": "OceanOmics curated eDNA v1.0.1"' />
+                </assert_contents>
+            </output>
+        </test>
+    </tests>
+    <help><![CDATA[
+**What it does**
+
+Downloads preformatted BLAST+ v5 nucleotide databases and associated FASTA/taxid files from the Minderoo OceanOmics Registry of Open Data on AWS S3 (``s3://minderoo-oceanomics/Databases/eDNA/``) and registers them in Galaxy's ``blastdb`` tool data table so they can be used by ``blastn`` and the other NCBI BLAST+ tools.
+
+Choose the database version from the drop-down menu.
+
+------
+
+.. class:: infomark
+
+**Notice:** Uses anonymous AWS S3 access (``aws s3 sync --no-sign-request``). No AWS credentials are required.
+
+-------
+
+**References**
+
+If you use this Galaxy tool in work leading to a scientific publication please cite:
+
+Blankenberg et al. (2014) Wrangling Galaxy's reference data
+https://doi.org/10.1093/bioinformatics/btu119
+    ]]></help>
+    <citations>
+        <citation type="doi">10.1093/bioinformatics/btu119</citation>
+    </citations>
+</tool>

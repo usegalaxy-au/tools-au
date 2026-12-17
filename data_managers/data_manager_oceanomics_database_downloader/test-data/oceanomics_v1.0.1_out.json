@@ -1,0 +1,12 @@
+{
+  "data_tables": {
+    "blastdb": [
+      {
+        "db_prefix": "v1.0.1.fasta",
+        "name": "OceanOmics curated eDNA v1.0.1",
+        "path": "v1.0.1",
+        "value": "oceanomics_edna_v1.0.1"
+      }
+    ]
+  }
+}
